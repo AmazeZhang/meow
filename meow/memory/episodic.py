@@ -10,13 +10,13 @@ from datetime import datetime
 import re
 from pathlib import Path
 
-from pico.sensors.workspace import now
-from pico.utils.text import clip
-from pico.utils.text import tokenize as _tokenize
-from pico.utils.paths import resolve_workspace_path, canonicalize_path
-from pico.sensors.hashing import file_freshness
-from pico.memory.durable import DurableMemoryStore
-from pico.memory.retrieval import retrieval_candidates, retrieval_view
+from meow.sensors.workspace import now
+from meow.utils.text import clip
+from meow.utils.text import tokenize as _tokenize
+from meow.utils.paths import resolve_workspace_path, canonicalize_path
+from meow.sensors.hashing import file_freshness
+from meow.memory.durable import DurableMemoryStore
+from meow.memory.retrieval import retrieval_candidates, retrieval_view
 
 def default_memory_state():
     return {
@@ -198,7 +198,7 @@ def normalize_memory_state(state, workspace_root=None):
     state["task"] = working["task_summary"]
     state["files"] = list(working["recent_files"])
     state["notes"] = [note["text"] for note in episodic_notes]
-    durable_root = Path(workspace_root) / ".pico" / "memory" if workspace_root is not None else None
+    durable_root = Path(workspace_root) / ".meow" / "memory" if workspace_root is not None else None
     durable_store = DurableMemoryStore(durable_root) if durable_root is not None else None
     state["durable_topics"] = durable_store.topic_slugs() if durable_store is not None else []
     return state
@@ -341,7 +341,7 @@ class LayeredMemory:
     def __init__(self, state=None, workspace_root=None):
         self.workspace_root = workspace_root
         self.state = normalize_memory_state(state, workspace_root)
-        self.durable_store = DurableMemoryStore(Path(workspace_root) / ".pico" / "memory") if workspace_root is not None else None
+        self.durable_store = DurableMemoryStore(Path(workspace_root) / ".meow" / "memory") if workspace_root is not None else None
 
     def to_dict(self):
         self.state = normalize_memory_state(self.state, self.workspace_root)

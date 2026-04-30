@@ -1,4 +1,4 @@
-from pico.utils.text import clip
+from meow.utils.text import clip
 from .base import tool_runner, tool_validator
 
 @tool_validator("delegate")
@@ -23,9 +23,9 @@ def tool_delegate(agent, args):
     if not task:
         raise ValueError("task must not be empty")
 
-    from pico.runtime import Pico
+    from meow.runtime import Meow
 
-    child = Pico(
+    child = Meow(
         model_client=agent.model_client,
         workspace=agent.workspace,
         session_store=agent.session_store,

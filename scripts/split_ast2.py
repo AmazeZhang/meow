@@ -1,6 +1,6 @@
 import ast
 
-with open('pico/runtime.py', 'r', encoding='utf-8') as f:
+with open('meow/runtime.py', 'r', encoding='utf-8') as f:
     source = f.read()
 
 tree = ast.parse(source)
@@ -23,12 +23,12 @@ engine_methods = [
     "retry_notice", "parse_xml_tool", "parse_attrs", "extract", "extract_raw", "reset", "path"
 ]
 
-pico_node = None
+meow_node = None
 other_nodes = []
 
 for node in tree.body:
-    if isinstance(node, ast.ClassDef) and node.name == 'Pico':
-        pico_node = node
+    if isinstance(node, ast.ClassDef) and node.name == 'Meow':
+        meow_node = node
     elif isinstance(node, ast.Assign) and len(node.targets) == 1 and getattr(node.targets[0], 'id', '') == 'MiniAgent':
         continue
     else:
@@ -37,7 +37,7 @@ for node in tree.body:
 state_nodes = []
 engine_nodes = []
 
-for node in pico_node.body:
+for node in meow_node.body:
     if isinstance(node, ast.FunctionDef):
         if node.name in state_methods:
             state_nodes.append(node)
@@ -46,7 +46,7 @@ for node in pico_node.body:
         else:
             print("Unknown method:", node.name)
     else:
-        print("Unknown node type in Pico class")
+        print("Unknown node type in Meow class")
 
 state_tree = ast.Module(body=other_nodes + [
     ast.ClassDef(
@@ -60,20 +60,20 @@ state_tree = ast.Module(body=other_nodes + [
 
 engine_tree = ast.Module(body=other_nodes + [
     ast.ClassDef(
-        name="Pico",
+        name="Meow",
         bases=[ast.Name(id="AgentStateMixin", ctx=ast.Load())],
         keywords=[],
         body=engine_nodes,
         decorator_list=[]
     ),
-    ast.Assign(targets=[ast.Name(id='MiniAgent', ctx=ast.Store())], value=ast.Name(id='Pico', ctx=ast.Load()))
+    ast.Assign(targets=[ast.Name(id='MiniAgent', ctx=ast.Store())], value=ast.Name(id='Meow', ctx=ast.Load()))
 ], type_ignores=[])
 
 ast.fix_missing_locations(state_tree)
 ast.fix_missing_locations(engine_tree)
 
-with open("pico/core/state.py", "w", encoding="utf-8") as f:
+with open("meow/core/state.py", "w", encoding="utf-8") as f:
     f.write(ast.unparse(state_tree))
 
-with open("pico/core/engine.py", "w", encoding="utf-8") as f:
+with open("meow/core/engine.py", "w", encoding="utf-8") as f:
     f.write(ast.unparse(engine_tree))

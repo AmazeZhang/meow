@@ -1,5 +1,5 @@
-from pico.utils.text import tokenize as _tokenize
-from pico.memory.durable import DurableMemoryStore
+from meow.utils.text import tokenize as _tokenize
+from meow.memory.durable import DurableMemoryStore
 from pathlib import Path
 from datetime import datetime
 
@@ -12,7 +12,7 @@ def _parse_timestamp(value):
         return 0.0
 
 def retrieval_candidates(state, query, limit=3, workspace_root=None):
-    from pico.memory.episodic import normalize_memory_state
+    from meow.memory.episodic import normalize_memory_state
     state = normalize_memory_state(state, workspace_root)
     query_tokens = _tokenize(query)
     ranked = []
@@ -28,7 +28,7 @@ def retrieval_candidates(state, query, limit=3, workspace_root=None):
         ranked.append(((exact_tag_match, keyword_overlap, recency, note_index), note))
 
     if workspace_root is not None:
-        durable_store = DurableMemoryStore(Path(workspace_root) / ".pico" / "memory")
+        durable_store = DurableMemoryStore(Path(workspace_root) / ".meow" / "memory")
         for note in durable_store.retrieval_candidates(query, limit=limit):
             note_tags = {tag.lower() for tag in note.get("tags", [])}
             note_tokens = _tokenize(note.get("text", "")) | _tokenize(note.get("source", "")) | note_tags

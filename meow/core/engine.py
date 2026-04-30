@@ -1,6 +1,6 @@
 """Agent 运行时核心逻辑。
 
-Pico 就是包在模型外面的控制循环：负责组 prompt、解析模型输出、
+Meow 就是包在模型外面的控制循环：负责组 prompt、解析模型输出、
 校验并执行工具、写 trace、更新工作记忆，以及在合适的时候停下来。
 """
 import json
@@ -63,7 +63,7 @@ class SessionStore:
         files = sorted(self.root.glob('*.json'), key=lambda path: path.stat().st_mtime)
         return files[-1].stem if files else None
 
-class Pico(AgentStateMixin):
+class Meow(AgentStateMixin):
 
     def __init__(self, model_client, workspace, session_store, session=None, run_store=None, approval_policy='ask', max_steps=6, max_new_tokens=512, depth=0, max_depth=1, read_only=False, shell_env_allowlist=None, secret_env_names=None, feature_flags=None):
         self.model_client = model_client
@@ -82,7 +82,7 @@ class Pico(AgentStateMixin):
         self.feature_flags = dict(DEFAULT_FEATURE_FLAGS)
         if feature_flags:
             self.feature_flags.update({str(key): bool(value) for key, value in feature_flags.items()})
-        self.run_store = run_store or RunStore(Path(workspace.repo_root) / '.pico' / 'runs')
+        self.run_store = run_store or RunStore(Path(workspace.repo_root) / '.meow' / 'runs')
         self.session = session or {'id': datetime.now().strftime('%Y%m%d-%H%M%S') + '-' + uuid.uuid4().hex[:6], 'created_at': now(), 'workspace_root': workspace.repo_root, 'history': [], 'memory': memorylib.default_memory_state()}
         self._ensure_session_shape()
         self.memory = memorylib.LayeredMemory(self.session.setdefault('memory', memorylib.default_memory_state()), workspace_root=self.root)
@@ -124,7 +124,7 @@ class Pico(AgentStateMixin):
         它是 CLI 和底层工具/模型之间的核心桥梁。CLI 收到用户输入后基本只做
         一件事：调用 `agent.ask()`。而 `ask()` 内部再去驱动 `ContextManager`
         组 prompt、`model_client.complete()` 调模型、`run_tool()` 执行动作。
-        如果新人想理解 pico 是怎么“从一句话跑成一个 agent 流程”的，
+        如果新人想理解 meow 是怎么“从一句话跑成一个 agent 流程”的，
         这里就是最关键的入口。
         """
         run_started_at = time.monotonic()
@@ -357,35 +357,35 @@ class Pico(AgentStateMixin):
         """
         raw = str(raw)
         if '<tool>' in raw and ('<final>' not in raw or raw.find('<tool>') < raw.find('<final>')):
-            body = Pico.extract(raw, 'tool')
+            body = Meow.extract(raw, 'tool')
             try:
                 payload = json.loads(body)
             except Exception:
-                return ('retry', Pico.retry_notice('model returned malformed tool JSON'))
+                return ('retry', Meow.retry_notice('model returned malformed tool JSON'))
             if not isinstance(payload, dict):
-                return ('retry', Pico.retry_notice('tool payload must be a JSON object'))
+                return ('retry', Meow.retry_notice('tool payload must be a JSON object'))
             if not str(payload.get('name', '')).strip():
-                return ('retry', Pico.retry_notice('tool payload is missing a tool name'))
+                return ('retry', Meow.retry_notice('tool payload is missing a tool name'))
             args = payload.get('args', {})
             if args is None:
                 payload['args'] = {}
             elif not isinstance(args, dict):
-                return ('retry', Pico.retry_notice())
+                return ('retry', Meow.retry_notice())
             return ('tool', payload)
         if '<tool' in raw and ('<final>' not in raw or raw.find('<tool') < raw.find('<final>')):
-            payload = Pico.parse_xml_tool(raw)
+            payload = Meow.parse_xml_tool(raw)
             if payload is not None:
                 return ('tool', payload)
-            return ('retry', Pico.retry_notice())
+            return ('retry', Meow.retry_notice())
         if '<final>' in raw:
-            final = Pico.extract(raw, 'final').strip()
+            final = Meow.extract(raw, 'final').strip()
             if final:
                 return ('final', final)
-            return ('retry', Pico.retry_notice('model returned an empty <final> answer'))
+            return ('retry', Meow.retry_notice('model returned an empty <final> answer'))
         raw = raw.strip()
         if raw:
             return ('final', raw)
-        return ('retry', Pico.retry_notice('model returned an empty response'))
+        return ('retry', Meow.retry_notice('model returned an empty response'))
 
     @staticmethod
     def retry_notice(problem=None):
@@ -401,7 +401,7 @@ class Pico(AgentStateMixin):
         match = re.search('<tool(?P<attrs>[^>]*)>(?P<body>.*?)</tool>', raw, re.S)
         if not match:
             return None
-        attrs = Pico.parse_attrs(match.group('attrs'))
+        attrs = Meow.parse_attrs(match.group('attrs'))
         name = str(attrs.pop('name', '')).strip()
         if not name:
             return None
@@ -409,7 +409,7 @@ class Pico(AgentStateMixin):
         args = dict(attrs)
         for key in ('content', 'old_text', 'new_text', 'command', 'task', 'pattern', 'path'):
             if f'<{key}>' in body:
-                args[key] = Pico.extract_raw(body, key)
+                args[key] = Meow.extract_raw(body, key)
         body_text = body.strip('\n')
         if name == 'write_file' and 'content' not in args and body_text:
             args['content'] = body_text
@@ -463,5 +463,4 @@ class Pico(AgentStateMixin):
         resolved = path.resolve()
         if os.path.commonpath([str(self.root), str(resolved)]) != str(self.root):
             raise ValueError(f'path escapes workspace: {raw_path}')
-        return resolved
-MiniAgent = Pico
+        return resolved

@@ -4,12 +4,11 @@
 此文件仅为保持向后兼容的导入网关。
 """
 
-from .core.engine import Pico, MiniAgent
+from .core.engine import Meow
 from .core.state import AgentStateMixin, SessionStore, PromptPrefix
 
 __all__ = [
-    "Pico",
-    "MiniAgent",
+    "Meow",
     "AgentStateMixin",
     "SessionStore",
     "PromptPrefix",

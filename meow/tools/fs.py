@@ -1,4 +1,4 @@
-from pico.sensors.workspace import IGNORED_PATH_NAMES
+from meow.sensors.workspace import IGNORED_PATH_NAMES
 from .base import tool_runner, tool_validator
 
 @tool_validator("list_files")

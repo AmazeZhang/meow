@@ -1,5 +1,5 @@
 import hashlib
-from pico.utils.paths import resolve_workspace_path
+from meow.utils.paths import resolve_workspace_path
 
 def file_freshness(raw_path, workspace_root=None):
     resolved = resolve_workspace_path(raw_path, workspace_root)

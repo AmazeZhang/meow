@@ -1,7 +1,7 @@
 import re
 from pathlib import Path
-from pico.sensors.workspace import now
-from pico.utils.text import tokenize as _tokenize
+from meow.sensors.workspace import now
+from meow.utils.text import tokenize as _tokenize
 
 DURABLE_TOPIC_DEFAULTS = {
     "project-conventions": {

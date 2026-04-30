@@ -31,7 +31,7 @@ htmlcov/
 # Local scratch space
 tmp/
 .worktrees/
-.pico/
+.meow/
 artifacts/
 readme_intro_locked/
 
@@ -42,7 +42,7 @@ docs/
 .DS_Store
 
 # Packaging metadata
-pico.egg-info/
+meow.egg-info/
 
 .env
 spec/

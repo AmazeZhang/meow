@@ -3,7 +3,7 @@ import time
 from http.client import RemoteDisconnected
 import urllib.error
 import urllib.request
-from pico.providers.utils import normalize_versioned_base_url
+from meow.providers.utils import normalize_versioned_base_url
 
 def _extract_openai_text(data):
     if data.get("output_text"):

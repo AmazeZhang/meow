@@ -1,12 +1,12 @@
-# Pico 项目架构全解
+# Meow 项目架构全解
 
-> 面向零基础读者的完整导读，帮你从 0 到 1 理解 Pico 的每一个文件在做什么，以及它们如何组合成一个完整的 Coding Agent。
+> 面向零基础读者的完整导读，帮你从 0 到 1 理解 Meow 的每一个文件在做什么，以及它们如何组合成一个完整的 Coding Agent。
 
 ---
 
 ## 一句话概括
 
-**Pico 是一个运行在终端里的本地 AI 编程助手。** 你在仓库根目录输入自然语言指令，它会自动读文件、写代码、跑命令，直到任务完成。类似 Claude Code / Cursor Agent，但只有 ~3000 行核心代码、零 npm 依赖。
+**Meow 是一个运行在终端里的本地 AI 编程助手。** 你在仓库根目录输入自然语言指令，它会自动读文件、写代码、跑命令，直到任务完成。类似 Claude Code / Cursor Agent，但只有 ~3000 行核心代码、零 npm 依赖。
 
 ---
 
@@ -18,7 +18,7 @@
     ▼
 ┌──────────┐    ┌─────────────────────────────────────────────────────┐
 │  cli.py  │───▶│                   core/engine.py                    │
-│ (入口层) │    │              Pico 主循环 (ask → parse → run_tool)    │
+│ (入口层) │    │              Meow 主循环 (ask → parse → run_tool)    │
 └──────────┘    │                                                     │
                 │   ┌────────────┐  ┌───────────┐  ┌──────────────┐  │
                 │   │ core/      │  │ core/     │  │ core/        │  │
@@ -41,16 +41,16 @@
 ## 目录结构一览
 
 ```
-pico/                       # 项目根目录
-├── pico/                   # 核心 Python 包
+meow/                       # 项目根目录
+├── meow/                   # 核心 Python 包
 │   ├── __init__.py         # 包入口，导出公共 API
-│   ├── __main__.py         # python -m pico 的入口
+│   ├── __main__.py         # python -m meow 的入口
 │   ├── cli.py              # 命令行解析 & REPL 交互循环
 │   ├── runtime.py          # 向后兼容的 Facade（仅 re-export）
 │   ├── evaluator.py        # 离线基准测试评估器
 │   │
 │   ├── core/               # 🧠 核心引擎层
-│   │   ├── engine.py       #   Pico 主类 & ask() 控制循环
+│   │   ├── engine.py       #   Meow 主类 & ask() 控制循环
 │   │   ├── state.py        #   AgentStateMixin（会话、检查点、记忆管理）
 │   │   ├── context.py      #   ContextManager（Prompt 组装 & 预算控制）
 │   │   ├── task_state.py   #   TaskState（单次运行的状态机）
@@ -108,13 +108,13 @@ pico/                       # 项目根目录
 
 ## 核心流程：一条消息如何从输入到输出
 
-以下是用户输入 `"帮我修复 bug"` 后，Pico 内部的完整处理链路：
+以下是用户输入 `"帮我修复 bug"` 后，Meow 内部的完整处理链路：
 
 ```mermaid
 sequenceDiagram
     participant U as 用户终端
     participant CLI as cli.py
-    participant E as engine.py (Pico.ask)
+    participant E as engine.py (Meow.ask)
     participant S as state.py
     participant C as context.py
     participant M as providers/openai.py
@@ -153,7 +153,7 @@ sequenceDiagram
 |------|------|
 | `build_arg_parser()` | 定义所有 CLI 参数（`--provider`, `--model`, `--approval` 等） |
 | `_build_model_client()` | 根据 `--provider` 选择具体的模型客户端实例 |
-| `build_agent()` | 装配完整的 Pico 实例（模型 + 工作区 + 会话） |
+| `build_agent()` | 装配完整的 Meow 实例（模型 + 工作区 + 会话） |
 | `main()` | 启动 REPL 循环，处理 `/help`, `/exit` 等内置命令 |
 
 **阅读建议**：这是最好的切入点。从 `main()` 开始，跟着 `build_agent()` → `agent.ask()` 的调用链一路往下走。
@@ -162,11 +162,11 @@ sequenceDiagram
 
 ### 2. 核心引擎层：`core/`
 
-这是 Pico 最核心的五个文件，它们共同实现了 Agent 的"大脑"。
+这是 Meow 最核心的五个文件，它们共同实现了 Agent 的"大脑"。
 
 #### `core/engine.py` — 主循环
 
-包含 `Pico` 类。最关键的方法是 `ask()`，它实现了一个 **ReAct 循环**：
+包含 `Meow` 类。最关键的方法是 `ask()`，它实现了一个 **ReAct 循环**：
 
 ```
 while 没达到步数上限:
@@ -184,7 +184,7 @@ while 没达到步数上限:
 
 #### `core/state.py` — 会话状态管理 (AgentStateMixin)
 
-以 Mixin 形式注入到 `Pico` 类中，管理所有**跨轮持久化**的状态：
+以 Mixin 形式注入到 `Meow` 类中，管理所有**跨轮持久化**的状态：
 
 | 方法组 | 职责 |
 |--------|------|
@@ -227,7 +227,7 @@ class TaskState:
 
 #### `core/run_store.py` — 运行工件落盘 (RunStore)
 
-每次 `ask()` 都会在 `.pico/runs/<run_id>/` 下生成三个文件：
+每次 `ask()` 都会在 `.meow/runs/<run_id>/` 下生成三个文件：
 - `task_state.json` — 状态机快照
 - `trace.jsonl` — 事件流（每个重要节点都会 append 一条）
 - `report.json` — 运行总结
@@ -251,7 +251,7 @@ class TaskState:
 
 ### 4. 记忆层：`memory/`
 
-Pico 的记忆分为**三个层次**，从短到长：
+Meow 的记忆分为**三个层次**，从短到长：
 
 ```
 ┌─────────────────────────────────────────────┐
@@ -264,7 +264,7 @@ Pico 的记忆分为**三个层次**，从短到长：
 │  • episodic_notes 跨轮笔记 (最多 12 条)       │
 ├─────────────────────────────────────────────┤
 │        Durable Memory (持久记忆)             │  ← durable.py
-│  • 以 Markdown 文件存储在 .pico/memory/       │
+│  • 以 Markdown 文件存储在 .meow/memory/       │
 │  • 分为 4 个 topic:                          │
 │    - project-conventions (项目约定)           │
 │    - key-decisions (关键决策)                 │
@@ -276,7 +276,7 @@ Pico 的记忆分为**三个层次**，从短到长：
 | 文件 | 职责 |
 |------|------|
 | `episodic.py` | `LayeredMemory` 类：管理工作记忆的增删改查、状态规范化 |
-| `durable.py` | `DurableMemoryStore`：读写 `.pico/memory/topics/*.md`，支持按主题分类和去重 |
+| `durable.py` | `DurableMemoryStore`：读写 `.meow/memory/topics/*.md`，支持按主题分类和去重 |
 | `retrieval.py` | 轻量 RAG：通过关键词匹配 + 标签匹配 + 时间衰减排序，召回与当前问题最相关的笔记 |
 
 ---
@@ -355,7 +355,7 @@ def tool_my_tool(agent, args):
 | 文件 | 职责 |
 |------|------|
 | `evaluator.py` | **离线基准测试评估器**。定义了一套固定的 benchmark 任务（写在 `benchmarks/coding_tasks.json` 中），用 `FakeModelClient` 的脚本化输出跑预设任务，验证工具链路是否正确。不参与正常 Agent 运行 |
-| `runtime.py` | 纯粹的 **Facade 文件**（仅 16 行），从 `core/engine.py` 和 `core/state.py` 重新导出 `Pico`、`SessionStore` 等，保持旧代码 `from pico.runtime import Pico` 可用 |
+| `runtime.py` | 纯粹的 **Facade 文件**（仅 16 行），从 `core/engine.py` 和 `core/state.py` 重新导出 `Meow`、`SessionStore` 等，保持旧代码 `from meow.runtime import Meow` 可用 |
 
 ---
 
@@ -364,7 +364,7 @@ def tool_my_tool(agent, args):
 ### 持久化文件结构
 
 ```
-.pico/                          # Agent 的所有持久化数据（被 .gitignore 忽略）
+.meow/                          # Agent 的所有持久化数据（被 .gitignore 忽略）
 ├── sessions/                   # 会话存档
 │   └── 20260430-105248-d420b3.json
 ├── runs/                       # 运行工件
@@ -385,7 +385,7 @@ def tool_my_tool(agent, args):
 
 ## 推荐阅读顺序
 
-如果你想**深入理解** Pico 的代码，建议按以下顺序阅读：
+如果你想**深入理解** Meow 的代码，建议按以下顺序阅读：
 
 | 阶段 | 文件 | 你会学到 |
 |------|------|---------|

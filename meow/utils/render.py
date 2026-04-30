@@ -149,7 +149,7 @@ def render_welcome(agent, model, host):
     lines = [top]
     for art_line in cat_art:
         lines.append(center_line(styled(art_line, BRIGHT_CYAN)))
-    lines.append(center_line(styled("pico", BOLD + BRIGHT_MAGENTA)))
+    lines.append(center_line(styled("meow", BOLD + BRIGHT_MAGENTA)))
     lines.append(center_line(styled("local coding agent", DIM)))
     lines.append(center_line(styled("calm shell, ready for work", DIM + ITALIC)))
     lines.append(mid)
@@ -304,4 +304,4 @@ def render_error(message: str):
 
 def render_prompt():
     """渲染用户输入提示符。"""
-    return styled("\npico", BOLD + BRIGHT_MAGENTA) + styled("> ", BOLD + BRIGHT_GREEN)
+    return styled("\nmeow", BOLD + BRIGHT_MAGENTA) + styled("> ", BOLD + BRIGHT_GREEN)

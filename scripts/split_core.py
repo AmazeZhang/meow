@@ -1,7 +1,7 @@
 import os
 import re
 
-with open("pico/runtime.py", "r", encoding="utf-8") as f:
+with open("meow/runtime.py", "r", encoding="utf-8") as f:
     lines = f.readlines()
 
 state_methods = [
@@ -27,13 +27,13 @@ current_method = None
 current_body = []
 header_lines = []
 
-in_pico = False
+in_meow = False
 for line in lines:
-    if line.startswith("class Pico:"):
-        in_pico = True
+    if line.startswith("class Meow:"):
+        in_meow = True
         continue
     
-    if in_pico:
+    if in_meow:
         # Match def, @classmethod, @staticmethod
         match = re.match(r'^    (?:@\w+\s+)*def (\w+)\(', line) or re.match(r'^    @(\w+)', line) or re.match(r'^    def (\w+)\(', line)
         
@@ -55,18 +55,18 @@ for line in lines:
             else:
                 current_method = re.match(r'^    def (\w+)\(', line).group(1)
                 current_body = [line]
-        elif line.startswith("MiniAgent = Pico"):
+        elif line.startswith("MiniAgent = Meow"):
             if current_method:
                 methods[current_method] = current_body
                 current_method = None
-            in_pico = False
+            in_meow = False
         else:
             if current_method is not None:
                 current_body.append(line)
             else:
                 pass # class level stuff
     else:
-        if not line.startswith("MiniAgent = Pico"):
+        if not line.startswith("MiniAgent = Meow"):
             header_lines.append(line)
 
 if current_method:
@@ -83,13 +83,13 @@ for m in engine_methods:
     if m in methods:
         engine_code.extend(methods[m])
 
-with open("pico/core/state.py", "w", encoding="utf-8") as f:
+with open("meow/core/state.py", "w", encoding="utf-8") as f:
     f.writelines(header_lines)
     f.write("\nclass AgentStateMixin:\n")
     f.writelines(state_code)
 
-with open("pico/core/engine.py", "w", encoding="utf-8") as f:
+with open("meow/core/engine.py", "w", encoding="utf-8") as f:
     f.writelines(header_lines)
-    f.write("\nclass Pico(AgentStateMixin):\n")
+    f.write("\nclass Meow(AgentStateMixin):\n")
     f.writelines(engine_code)
-    f.write("\nMiniAgent = Pico\n")
+    f.write("\nMiniAgent = Meow\n")
