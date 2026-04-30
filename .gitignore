@@ -8,7 +8,7 @@ __pycache__/
 .venv/
 venv/
 uv.lock
-
+tests/
 # Packaging
 *.egg-info/
 build/
@@ -45,3 +45,4 @@ docs/
 pico.egg-info/
 
 .env
+spec/

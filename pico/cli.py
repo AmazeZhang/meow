@@ -1,6 +1,6 @@
 """命令行入口。
 
-这个模块负责把“用户怎么启动 pico”翻译成 runtime 能理解的对象：
+这个模块负责把"用户怎么启动 pico"翻译成 runtime 能理解的对象：
 解析参数、挑模型后端、构建工作区快照、恢复或新建 session，
 最后进入 one-shot 或交互式循环。
 """
@@ -16,6 +16,7 @@ from .runtime import Pico, SessionStore
 from .sensors.workspace import WorkspaceContext
 from .utils.text import middle
 from .utils.env import load_dotenv
+from .utils import render
 
 DEFAULT_SECRET_ENV_NAMES = (
     "OPENAI_API_KEY",
@@ -141,48 +142,8 @@ def _build_model_client(args):
 
 
 def build_welcome(agent, model, host):
-    width = max(68, min(shutil.get_terminal_size((80, 20)).columns, 84))
-    inner = width - 4
-    gap = 3
-    left_width = (inner - gap) // 2
-    right_width = inner - gap - left_width
-
-    def row(text):
-        body = middle(text, width - 4)
-        return f"| {body.ljust(width - 4)} |"
-
-    def divider(char="-"):
-        return "+" + char * (width - 2) + "+"
-
-    def center(text):
-        body = middle(text, inner)
-        return f"| {body.center(inner)} |"
-
-    def cell(label, value, size):
-        body = middle(f"{label:<9} {value}", size)
-        return body.ljust(size)
-
-    def pair(left_label, left_value, right_label, right_value):
-        left = cell(left_label, left_value, left_width)
-        right = cell(right_label, right_value, right_width)
-        return f"| {left}{' ' * gap}{right} |"
-
-    line = divider("=")
-    rows = [center(text) for text in WELCOME_ART]
-    rows.extend(
-        [
-            center(WELCOME_NAME),
-            center(WELCOME_SUBTITLE),
-            center(WELCOME_STATUS),
-            divider("-"),
-            row(""),
-            row("WORKSPACE  " + middle(agent.workspace.cwd, inner - 11)),
-            pair("MODEL", model, "BRANCH", agent.workspace.branch),
-            pair("APPROVAL", agent.approval_policy, "SESSION", agent.session["id"]),
-            row(""),
-        ]
-    )
-    return "\n".join([line, *rows, line])
+    """构建欢迎横幅 — 优先使用彩色渲染器。"""
+    return render.render_welcome(agent, model=model, host=host)
 
 
 def build_agent(args):
@@ -191,7 +152,7 @@ def build_agent(args):
     为什么存在：
     命令行参数只是字符串和开关，runtime 需要的是已经装配好的对象图：
     model client、workspace snapshot、session store、secret 配置等。
-    这个函数负责把“启动参数”翻译成“agent 运行现场”。
+    这个函数负责把"启动参数"翻译成"agent 运行现场"。
 
     输入 / 输出：
     - 输入：`argparse` 解析后的 `args`
@@ -268,6 +229,22 @@ def build_arg_parser():
 
 def main(argv=None):
     load_dotenv()
+
+    # Windows: 启用 UTF-8 输出和 ANSI 转义码
+    if sys.platform == "win32":
+        try:
+            import ctypes
+            kernel32 = ctypes.windll.kernel32
+            # 启用 ANSI 转义码 (ENABLE_VIRTUAL_TERMINAL_PROCESSING)
+            kernel32.SetConsoleMode(kernel32.GetStdHandle(-11), 7)
+        except Exception:
+            pass
+        # 强制 stdout/stderr 使用 UTF-8
+        if hasattr(sys.stdout, "reconfigure"):
+            sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+        if hasattr(sys.stderr, "reconfigure"):
+            sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+
     args = build_arg_parser().parse_args(argv)
     agent = build_agent(args)
 
@@ -281,9 +258,10 @@ def main(argv=None):
         if prompt:
             print()
             try:
-                print(agent.ask(prompt))
+                result = agent.ask(prompt)
+                print(render.render_answer(result))
             except RuntimeError as exc:
-                print(str(exc), file=sys.stderr)
+                print(render.render_error(str(exc)), file=sys.stderr)
                 return 1
         return 0
 
@@ -291,7 +269,8 @@ def main(argv=None):
         # 交互模式：每次读取一条用户输入，交给同一个 agent，
         # 因此 session history 和 working memory 会跨轮延续。
         try:
-            user_input = input("\npico> ").strip()
+            prompt_str = render.render_prompt()
+            user_input = input(prompt_str).strip()
         except (EOFError, KeyboardInterrupt):
             print("")
             return 0
@@ -301,21 +280,28 @@ def main(argv=None):
         if user_input in {"/exit", "/quit"}:
             return 0
         if user_input == "/help":
-            print(HELP_DETAILS)
+            print(render.styled(HELP_DETAILS, render.DIM))
             continue
         if user_input == "/memory":
-            print(agent.memory_text())
+            print(render.styled(agent.memory_text(), render.BRIGHT_CYAN))
             continue
         if user_input == "/session":
-            print(agent.session_path)
+            print(render.styled(str(agent.session_path), render.UNDERLINE + render.BRIGHT_BLUE))
             continue
         if user_input == "/reset":
             agent.reset()
-            print("session reset")
+            print(render.render_status("session reset", "ok"))
             continue
 
         print()
+        print(render.render_thinking())
         try:
-            print(agent.ask(user_input))
+            result = agent.ask(user_input)
+            # 清除 "thinking" 行 (移上一行并清除)
+            sys.stdout.write("\033[1A\033[2K")
+            sys.stdout.flush()
+            print(render.render_answer(result))
         except RuntimeError as exc:
-            print(str(exc), file=sys.stderr)
+            sys.stdout.write("\033[1A\033[2K")
+            sys.stdout.flush()
+            print(render.render_error(str(exc)), file=sys.stderr)
