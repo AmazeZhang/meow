@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
-from .utils.text import tail_clip as _tail_clip
+from ..utils.text import tail_clip as _tail_clip
 
 
 DEFAULT_TOTAL_BUDGET = 12000

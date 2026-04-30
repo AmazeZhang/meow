@@ -26,4 +26,5 @@ def tail_clip(text, limit):
     if len(text) <= limit:
         return text
     if limit <= 3:
-        return text[: limit - 3] + "..."
+        return text[:limit]
+    return text[:limit - 3] + "..."

@@ -150,20 +150,17 @@ class OpenAICompatibleModelClient:
 
     def complete(self, prompt, max_new_tokens, prompt_cache_key=None, prompt_cache_retention=None):
         self.last_completion_metadata = {}
+        # Sanitize prompt to remove any lone surrogates which would cause JSON errors
+        safe_prompt = prompt.encode("utf-8", "replace").decode("utf-8")
         payload = {
             "model": self.model,
-            "input": [
+            "messages": [
                 {
                     "role": "user",
-                    "content": [
-                        {
-                            "type": "input_text",
-                            "text": prompt,
-                        }
-                    ],
+                    "content": safe_prompt,
                 }
             ],
-            "max_output_tokens": max_new_tokens,
+            "max_tokens": max_new_tokens,
             "stream": False,
         }
         if self.temperature is not None:
@@ -177,8 +174,14 @@ class OpenAICompatibleModelClient:
         if self.api_key:
             headers["Authorization"] = f"Bearer {self.api_key}"
 
+        url = self.base_url.rstrip("/")
+        if not url.endswith("/chat/completions"):
+            if not url.endswith("/v1") and not url.endswith("/beta"):
+                url += "/v1"
+            url += "/chat/completions"
+
         request = urllib.request.Request(
-            self.base_url + "/responses",
+            url,
             data=json.dumps(payload).encode("utf-8"),
             headers=headers,
             method="POST",

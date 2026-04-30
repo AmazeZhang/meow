@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 from pico import FakeModelClient, MiniAgent, SessionStore, WorkspaceContext
 from pico import cli as mini_cli
-from pico.task_state import TaskState
+from pico.core.task_state import TaskState
 
 
 def build_workspace(tmp_path):

@@ -1,5 +1,5 @@
 from pico import FakeModelClient, MiniAgent, SessionStore, WorkspaceContext
-from pico.context_manager import ContextManager
+from pico.core.context import ContextManager
 
 
 def build_workspace(tmp_path):
