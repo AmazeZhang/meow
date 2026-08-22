@@ -19,6 +19,7 @@ from .run_store import RunStore
 from .task_state import TaskState
 from .state import AgentStateMixin
 from .. import tools as toolkit
+from ..tools.shell import check_dangerous_command
 from ..harness import Guardrails, approve as harness_approve, SECRET_SHAPED_TEXT_PATTERN, REDACTED_VALUE, emit as harness_emit
 from ..sensors.workspace import IGNORED_PATH_NAMES, MAX_HISTORY, WorkspaceContext, now
 from ..utils.text import clip
@@ -252,6 +253,11 @@ class Meow(AgentStateMixin):
         if self.repeated_tool_call(name, args):
             self._last_tool_result_metadata = {'tool_status': 'rejected', 'tool_error_code': 'repeated_identical_call', 'security_event_type': '', 'risk_level': 'high' if tool['risky'] else 'low', 'read_only': not tool['risky'], 'affected_paths': [], 'workspace_changed': False, 'diff_summary': []}
             return f'error: repeated identical tool call for {name}; choose a different tool or return a final answer'
+        if name == 'run_shell':
+            danger_reason = check_dangerous_command(str(args.get('command', '')))
+            if danger_reason:
+                self._last_tool_result_metadata = {'tool_status': 'rejected', 'tool_error_code': 'dangerous_command', 'security_event_type': 'dangerous_command', 'risk_level': 'high', 'read_only': False, 'affected_paths': [], 'workspace_changed': False, 'diff_summary': []}
+                return f'error: dangerous command blocked by safety guard\nreason: {danger_reason}\ncommand: {str(args.get("command", ""))}\ntip: Use safe file operations (write_file, patch_file) instead of raw shell commands for destructive operations.'
         if tool['risky'] and (not self.approve(name, args)):
             self._last_tool_result_metadata = {'tool_status': 'rejected', 'tool_error_code': 'approval_denied', 'security_event_type': 'read_only_block' if self.read_only else 'approval_denied', 'risk_level': 'high', 'read_only': False, 'affected_paths': [], 'workspace_changed': False, 'diff_summary': []}
             return f'error: approval denied for {name}'
@@ -463,4 +469,4 @@ class Meow(AgentStateMixin):
         resolved = path.resolve()
         if os.path.commonpath([str(self.root), str(resolved)]) != str(self.root):
             raise ValueError(f'path escapes workspace: {raw_path}')
-        return resolved
+        return resolved

@@ -18,5 +18,6 @@ dev = [
   "ruff>=0.4.4",
 ]
 
-[tool.setuptools]
-packages = ["meow"]
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["meow*"]

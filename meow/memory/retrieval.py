@@ -38,7 +38,15 @@ def retrieval_candidates(state, query, limit=3, workspace_root=None):
             ranked.append(((exact_tag_match, keyword_overlap, recency, -1), note))
 
     ranked.sort(key=lambda item: item[0], reverse=True)
-    return [note for _, note in ranked[:limit]]
+    seen_texts = set()
+    deduped = []
+    for rank_key, note in ranked:
+        text = note.get("text", "").strip()
+        if text in seen_texts:
+            continue
+        seen_texts.add(text)
+        deduped.append((rank_key, note))
+    return [note for _, note in deduped[:limit]]
 
 def retrieval_view(state, query, limit=3, workspace_root=None):
     candidates = retrieval_candidates(state, query, limit=limit, workspace_root=workspace_root)

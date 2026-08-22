@@ -68,13 +68,13 @@ meow/                       # 项目根目录
 │   │   ├── __init__.py     #   Facade 导出
 │   │   ├── episodic.py     #   LayeredMemory（工作记忆 & 笔记）
 │   │   ├── durable.py      #   DurableMemoryStore（持久记忆 → Markdown 文件）
-│   │   └── retrieval.py    #   RAG 检索（关键词匹配 + 时间衰减排序）
+│   │   └── retrieval.py    #   RAG 检索（关键词 + 标签 + 时间衰减 + 按文本去重）
 │   │
 │   ├── tools/              # 🔧 工具层
 │   │   ├── __init__.py     #   自动注册所有工具模块
 │   │   ├── base.py         #   工具注册器（@tool_runner 装饰器）
 │   │   ├── fs.py           #   list_files / read_file / write_file / patch_file
-│   │   ├── shell.py        #   run_shell（执行 Shell 命令）
+│   │   ├── shell.py        #   run_shell（Shell 命令 + 危险命令拦截）
 │   │   ├── search.py       #   search（rg 全文搜索）
 │   │   └── delegate.py     #   delegate（子 Agent 委托）
 │   │
@@ -95,7 +95,27 @@ meow/                       # 项目根目录
 │       ├── env.py          #   load_dotenv（从 .env 加载环境变量）
 │       └── render.py       #   ANSI 彩色终端渲染器
 │
-├── tests/                  # 单元测试
+├── tests/                  # 单元测试（13 个测试文件，覆盖全部模块）
+│   ├── test_tools.py       #   工具层（7 种工具 + 危险命令拦截）
+│   ├── test_memory.py      #   记忆层（工作记忆 & 笔记 & 持久记忆）
+│   ├── test_retrieval.py   #   检索层（episodic + durable 召回 & 去重）
+│   ├── test_durable.py     #   持久记忆存储
+│   ├── test_task_state.py  #   任务状态机
+│   ├── test_run_store.py   #   运行工件落盘
+│   ├── test_safety_invariants.py # 安全不变量（路径逃逸 & 脱敏）
+│   ├── test_context_manager.py    # 上下文预算控制
+│   ├── test_guardrails.py  #   护栏（脱敏 & Shell 环境过滤）
+│   ├── test_auditing.py    #   审批流程
+│   ├── test_hashing.py     #   文件 freshness 哈希
+│   ├── test_utils_text.py  #   文本裁剪 & 分词
+│   ├── test_utils_paths.py #   路径规范化
+│   ├── test_utils_env.py   #   .env 加载
+│   └── test_providers.py   #   模型响应解析
+├── spec/                   # SDD 开发规格（规格驱动编程的任务书）
+│   ├── README.md           #   规格索引 & SDD 闭环流程
+│   ├── spec-01-*.md        #   run_shell 危险命令拦截
+│   ├── spec-02-*.md        #   测试覆盖扩展
+│   └── spec-03-*.md        #   检索去重修复
 ├── benchmarks/             # 基准测试任务定义 & fixture 仓库
 ├── scripts/                # 辅助脚本
 ├── assets/                 # 静态资源
@@ -277,7 +297,9 @@ Meow 的记忆分为**三个层次**，从短到长：
 |------|------|
 | `episodic.py` | `LayeredMemory` 类：管理工作记忆的增删改查、状态规范化 |
 | `durable.py` | `DurableMemoryStore`：读写 `.meow/memory/topics/*.md`，支持按主题分类和去重 |
-| `retrieval.py` | 轻量 RAG：通过关键词匹配 + 标签匹配 + 时间衰减排序，召回与当前问题最相关的笔记 |
+| `retrieval.py` | 轻量 RAG：通过关键词匹配 + 标签匹配 + 时间衰减排序 + 按文本去重，召回与当前问题最相关的笔记。episodic 优先于 durable（相同文本时 episodic 的 `note_index` 使其排位更靠前） |
+
+**检索去重设计**（SPEC-03）：当同一条笔记同时存在于 episodic 和 durable 时，排序后按 `note["text"]` 去重，优先保留排序靠前的（通常是 episodic）。这避免了浪费宝贵的 `relevant_memory` 上下文预算。
 
 ---
 
@@ -302,7 +324,7 @@ def tool_my_tool(agent, args):
 | 文件 | 工具 | 危险等级 |
 |------|------|---------|
 | `fs.py` | `list_files`, `read_file`, `write_file`, `patch_file` | write/patch 需审批 |
-| `shell.py` | `run_shell` | 需审批 |
+| `shell.py` | `run_shell` + `check_dangerous_command()` | 需审批 + 危险命令前置拦截 |
 | `search.py` | `search` (ripgrep) | 安全 |
 | `delegate.py` | `delegate` (创建子 Agent) | 需审批 |
 
@@ -310,8 +332,11 @@ def tool_my_tool(agent, args):
 1. 工具是否存在？
 2. 参数是否合法？（`validate_tool`）
 3. 是否重复调用？（`repeated_tool_call`）
-4. 是否需要审批？（`approve`）
-5. 执行工具 + 捕获 workspace 变更
+4. 是否包含危险命令？（`check_dangerous_command`，仅 `run_shell`，在审批之前拦截）
+5. 是否需要审批？（`approve`）
+6. 执行工具 + 捕获 workspace 变更
+
+其中第 4 步于 SPEC-01 中新增。`check_dangerous_command()` 用正则模式表检测 `rm -rf /`、fork 炸弹、磁盘覆写等 8 种已知危险模式；命中则直接拒绝，不需要走到审批环节。
 
 ---
 
@@ -335,7 +360,7 @@ def tool_my_tool(agent, args):
 | 文件 | 职责 |
 |------|------|
 | `workspace.py` | `WorkspaceContext.build()`：采集 Git 分支、status、最近 5 条 commit、README 等项目文档 |
-| `hashing.py` | `file_freshness(path, root)`：计算文件的 mtime+size 指纹，用于检测文件是否被外部修改 |
+| `hashing.py` | `file_freshness(path, root)`：计算文件完整内容的 SHA256 哈希指纹，用于检测文件是否被外部修改 |
 
 ---
 
@@ -350,7 +375,52 @@ def tool_my_tool(agent, args):
 
 ---
 
-### 9. 其他文件
+### 9. 开发规格：`spec/`
+
+采用 **SDD（Specification-Driven Development，规格驱动编程）** 范式：先定义"做成什么样"（接口签名 + Gherkin 行为契约 + 边界异常），再动手实现，最后将规格作为回归测试永久守护。
+
+| 文件 | 职责 |
+|------|------|
+| `spec/README.md` | 规格索引 + SDD 闭环流程说明（写规格 → 测试桩 → 实现 → 回归） |
+| `spec-01-shell-safety-hardening.md` | `run_shell` 危险命令拦截：新增 `check_dangerous_command()`，8 种危险模式正则表 |
+| `spec-02-test-coverage-extension.md` | 扩展测试覆盖：定义 9 个新测试文件的接口签名和行为契约 |
+| `spec-03-retrieval-dedup.md` | 检索去重：`retrieval_candidates()` 排序后按 `note["text"]` 去重 |
+
+**SDD 闭环流程**：每份 spec 包含接口签名（函数类型契约）、Gherkin 行为契约（Given/When/Then → 可执行验收标准）、边界异常表、验收 checklist。实现代码必须通过 spec 中定义的所有场景，否则规格未满足。
+
+---
+
+### 10. 测试套件：`tests/`
+
+目前 13 个测试文件，143 条用例，覆盖全部模块。
+
+| 文件 | 被测模块 | 用例数 |
+|------|---------|--------|
+| `test_tools.py` | 全部工具 + 危险命令拦截 | 54 |
+| `test_safety_invariants.py` | 路径逃逸、脱敏、delegate 安全 | ~15 |
+| `test_memory.py` | 工作记忆 & 笔记 & 持久记忆 | 5 |
+| `test_context_manager.py` | 上下文预算控制 | 3 |
+| `test_task_state.py` | TaskState 状态机 | 6 |
+| `test_run_store.py` | RunStore 落盘 | 4 |
+| `test_retrieval.py` | 检索 & 去重 | 7 |
+| `test_durable.py` | 持久记忆存储 | 6 |
+| `test_guardrails.py` | 环境变量脱敏 & Shell 环境过滤 | 14 |
+| `test_auditing.py` | 审批流程 | 6 |
+| `test_hashing.py` | 文件 freshness 哈希 | 6 |
+| `test_utils_text.py` | clip / tail_clip / tokenize / middle | 12 |
+| `test_utils_paths.py` | 路径规范化 | 7 |
+| `test_utils_env.py` | .env 加载 | 4 |
+| `test_providers.py` | OpenAI / Anthropic 响应解析 | 11 |
+
+运行方式：
+
+```bash
+uv run python -m pytest tests/ -v
+```
+
+---
+
+### 11. 其他文件
 
 | 文件 | 职责 |
 |------|------|
@@ -390,12 +460,13 @@ def tool_my_tool(agent, args):
 | 阶段 | 文件 | 你会学到 |
 |------|------|---------|
 | 1️⃣ 入口 | `cli.py` | 整个系统是如何启动和装配的 |
-| 2️⃣ 主循环 | `core/engine.py` (`ask` + `parse`) | ReAct 循环的核心实现 |
-| 3️⃣ 工具链 | `tools/base.py` → `tools/fs.py` | 装饰器注册模式 + 具体工具实现 |
+| 2️⃣ 主循环 | `core/engine.py` (`ask` + `parse` + `run_tool`) | ReAct 循环 + 6 道工具执行闸口 |
+| 3️⃣ 工具链 | `tools/base.py` → `tools/fs.py` → `tools/shell.py` | 装饰器注册模式 + 具体工具 + 危险命令拦截 |
 | 4️⃣ Prompt | `core/context.py` | 如何在有限上下文窗口内组装最优 prompt |
-| 5️⃣ 记忆 | `memory/episodic.py` → `memory/durable.py` | 三层记忆体系的设计哲学 |
+| 5️⃣ 记忆 | `memory/episodic.py` → `memory/durable.py` → `memory/retrieval.py` | 三层记忆体系 + 检索去重 |
 | 6️⃣ 安全 | `harness/guardrails.py` → `core/engine.py` (`run_tool`) | 工具执行的完整安全链路 |
 | 7️⃣ 模型 | `providers/openai.py` | 零依赖的 HTTP 请求实现 |
+| 8️⃣ 规格 | `spec/README.md` → 三份 spec | 如何用 SDD 驱动新功能开发 |
 
 ---
 
@@ -406,6 +477,9 @@ def tool_my_tool(agent, args):
 | **零外部依赖** | 只用 Python 标准库 + `uv` 做包管理，启动速度极快 |
 | **XML 标签协议** | 用 `<tool>` / `<final>` 标签而非 JSON Schema 作为模型输出协议，对小模型更友好 |
 | **字符级预算控制** | 不依赖 tokenizer，用字符数近似 token 数，避免引入 tiktoken 等重依赖 |
-| **文件级 freshness** | 用 mtime+size 而非完整 hash 来检测文件变更，在大仓库中保持低开销 |
+| **文件级 freshness** | 用 SHA256 完整文件哈希检测文件变更，精确但适合中小仓库；对大型仓库可考虑降级为 mtime+size |
 | **Mixin 模式** | `AgentStateMixin` 把状态管理从主循环中分离，同时避免了多文件间的循环引用 |
 | **Markdown 持久记忆** | 持久记忆写成人类可读的 Markdown 文件，方便用户直接编辑和 Git 追踪 |
+| **工具执行多道闸口** | 6 道依次校验（存在性→参数→重复→危险命令→审批→执行），危险命令在审批前拦截 |
+| **SDD 规格驱动** | 三份 spec（安全/测试/去重）作为唯一真相来源，每份包含接口签名 + Gherkin 契约 + 验收清单 |
+| **检索去重（episodic 优先）** | 排序后按文本去重，episodic（有 `note_index`）天然排在 durable 前面，不浪费上下文预算 |

@@ -46,3 +46,6 @@ meow.egg-info/
 
 .env
 spec/
+
+面试/
+run.txt
